@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>СКВОТЕР — Глава 1: Виктор</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #050507; color: #e5e7eb;
+      font-family: 'Courier New', monospace;
+      user-select: none;
+    }
+    #gameCanvas {
+      display: block; width: 100%; height: 100%;
+    }
+    /* VHS / зерно */
+    #vhsOverlay {
+      position: fixed; inset: 0; pointer-events: none; z-index: 5;
+      background:
+        repeating-linear-gradient(0deg, rgba(0,0,0,0.16) 0px, rgba(0,0,0,0.16) 1px, transparent 1px, transparent 3px),
+        radial-gradient(circle at center, transparent 58%, rgba(0,0,0,0.68) 100%);
+    }
+    /* Полосы кат-сцен */
+    .cine-bar {
+      position: fixed; left: 0; right: 0; height: 0; background: #000;
+      z-index: 30; transition: height 0.6s ease; pointer-events: none;
+    }
+    #cineTop { top: 0; }
+    #cineBottom { bottom: 0; }
+    body.in-cutscene .cine-bar { height: 12vh; }
+    #cutsceneText {
+      position: fixed; bottom: 3.5vh; left: 50%; transform: translateX(-50%);
+      width: min(86vw, 860px); text-align: center; z-index: 35;
+      font-size: clamp(14px, 1.9vw, 20px); color: #f8fafc;
+      text-shadow: 0 2px 10px #000; display: none; pointer-events: none;
+    }
+    #skipCutsceneBtn {
+      position: fixed; top: 3vh; right: 3vw; z-index: 36; display: none;
+      background: rgba(15,23,42,0.85); color: #f8fafc; border: 1px solid #64748b;
+      padding: 6px 14px; cursor: pointer; font-family: inherit;
+    }
+
+    /* Главное меню */
+    #menuOverlay {
+      position: fixed; inset: 0; z-index: 50;
+      background: radial-gradient(circle at 50% 35%, rgba(30,10,12,0.88), #040406 85%);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .menu-card {
+      width: min(92vw, 480px);
+      background: rgba(10,12,16,0.94);
+      border: 1px solid #3f3f46;
+      box-shadow: 0 0 60px rgba(185,28,28,0.22);
+      padding: 26px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .menu-card h1 {
+      font-size: 28px; color: #ef4444; letter-spacing: 3px; text-align: center;
+    }
+    .menu-sub {
+      font-size: 12px; color: #9ca3af; text-align: center; line-height: 1.45;
+    }
+    .field-row {
+      display: flex; gap: 8px;
+    }
+    .field-row label {
+      font-size: 11px; color: #9ca3af; display: block; margin-bottom: 4px;
+    }
+    .field { flex: 1; }
+    input, select {
+      width: 100%; padding: 9px 10px;
+      background: #111318; color: #f3f4f6;
+      border: 1px solid #3f3f46; font-family: inherit; font-size: 14px;
+    }
+    .btn {
+      padding: 11px; border: 1px solid #ef4444; background: #7f1d1d;
+      color: #fff; font-family: inherit; font-size: 15px; font-weight: bold;
+      cursor: pointer; letter-spacing: 1px;
+    }
+    .btn:hover { background: #991b1b; }
+    .btn.secondary {
+      background: #18181b; border-color: #52525b; font-size: 13px;
+    }
+    .btn.secondary:hover { background: #27272a; }
+    .hint-small { font-size: 11px; color: #71717a; text-align: center; }
+
+    /* HUD */
+    #hud {
+      position: fixed; inset: 0; pointer-events: none; z-index: 12; display: none;
+    }
+    #questBox {
+      position: fixed; top: 14px; left: 14px; max-width: 340px;
+      background: rgba(5,7,10,0.72); border-left: 3px solid #ef4444;
+      padding: 10px 12px; font-size: 13px;
+    }
+    #questTitle { color: #fca5a5; font-weight: bold; margin-bottom: 3px; }
+    #questDesc { color: #e5e7eb; line-height: 1.35; }
+    #netInfo {
+      position: fixed; top: 14px; right: 14px; text-align: right;
+      background: rgba(5,7,10,0.72); border: 1px solid #27272a;
+      padding: 8px 12px; font-size: 12px; color: #cbd5e1;
+    }
+    #bars {
+      position: fixed; bottom: 16px; left: 16px; width: 220px;
+      display: flex; flex-direction: column; gap: 6px;
+      background: rgba(5,7,10,0.72); padding: 10px; border: 1px solid #27272a;
+    }
+    .bar-wrap { font-size: 11px; }
+    .bar-bg { width: 100%; height: 7px; background: #1f2937; margin-top: 2px; }
+    .bar-fill { height: 100%; width: 100%; transition: width 0.1s; }
+    #hpBar { background: #dc2626; }
+    #stamBar { background: #eab308; }
+    #batBar { background: #38bdf8; }
+    #sanBar { background: #a855f7; }
+
+    #monologue {
+      position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%);
+      width: min(76vw, 680px); text-align: center;
+      font-size: 15px; color: #fef08a; text-shadow: 0 2px 8px #000;
+      opacity: 0; transition: opacity 0.4s;
+    }
+    #interactPrompt {
+      position: fixed; top: 56%; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.78); border: 1px solid #facc15; color: #fde047;
+      padding: 6px 14px; font-size: 13px; display: none;
+    }
+    #crosshair {
+      position: fixed; top: 50%; left: 50%; width: 6px; height: 6px;
+      margin: -3px 0 0 -3px; border-radius: 50%;
+      background: rgba(255,255,255,0.7);
+    }
+    #zoomBadge {
+      position: fixed; top: 56px; right: 14px; display: none;
+      background: rgba(127,29,29,0.78); border: 1px solid #ef4444;
+      padding: 5px 10px; font-size: 13px; color: #fecaca;
+    }
+    #damageFlash {
+      position: fixed; inset: 0; pointer-events: none; z-index: 15;
+      background: radial-gradient(circle, transparent 40%, rgba(185,28,28,0.65) 100%);
+      opacity: 0; transition: opacity 0.15s;
+    }
+    #pauseTip {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.7); padding: 4px 10px; font-size: 11px;
+      color: #9ca3af; border: 1px solid #27272a;
+    }
+    #deathScreen {
+      position: fixed; inset: 0; z-index: 60; display: none;
+      background: rgba(25,0,0,0.88); align-items: center; justify-content: center;
+      flex-direction: column; gap: 16px;
+    }
+    #deathScreen h2 { font-size: 40px; color: #ef4444; letter-spacing: 4px; }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+  <div id="vhsOverlay"></div>
+  <div id="damageFlash"></div>
+
+  <div id="cineTop" class="cine-bar"></div>
+  <div id="cineBottom" class="cine-bar"></div>
+  <div id="cutsceneText"></div>
+  <button id="skipCutsceneBtn" type="button">Пропустить [Enter]</button>
+
+  <div id="menuOverlay">
+    <div class="menu-card">
+      <h1>СКВОТЕР</h1>
+      <div class="menu-sub">
+        Глава 1: Виктор — бывший риелтор-аферист.<br />
+        Он сбежал от кредиторов в глухой лес и нашёл дом лесника Ильи.
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>Имя</label>
+          <input id="nameInput" maxlength="18" value="Виктор" />
+        </div>
+        <div class="field">
+          <label>Комната (мультиплеер)</label>
+          <input id="roomInput" maxlength="12" value="LES1" />
+        </div>
+      </div>
+      <div>
+        <label style="font-size:11px;color:#9ca3af;display:block;margin-bottom:4px;">Роль</label>
+        <select id="roleSelect">
+          <option value="survivor">Виктор (Выживший · сюжет + фонарик)</option>
+          <option value="blind">Монстр: Слепой (LiDAR по шуму)</option>
+          <option value="deaf">Монстр: Глухой (Зум ×20 колёсиком)</option>
+        </select>
+      </div>
+      <button id="continueBtn" class="btn" type="button">ПРОДОЛЖИТЬ</button>
+      <button id="newGameBtn" class="btn secondary" type="button">НОВАЯ ИГРА</button>
+      <div class="hint-small">
+        WASD / ЦФЫВ — ходьба · Shift — бег · E — действие · F — фонарик · M — звук<br />
+        Слепой: Пробел (эхо-импульс) · Глухой: колесо мыши (зум ×20) · ЛКМ — удар
+      </div>
+    </div>
+  </div>
+
+  <div id="hud">
+    <div id="questBox">
+      <div id="questTitle">ЗАДАНИЕ</div>
+      <div id="questDesc">Осмотри дом лесника Ильи</div>
+    </div>
+    <div id="pauseTip">Кликни по экрану для обзора мышью · ESC — освободить курсор</div>
+    <div id="netInfo">
+      <div id="netStatus">Офлайн</div>
+      <div id="roomLabel">Комната: LES1</div>
+      <div id="roleLabel">Роль: Виктор</div>
+    </div>
+    <div id="zoomBadge">ЗУМ: 1.0×</div>
+    <div id="crosshair"></div>
+    <div id="interactPrompt">[E] Взаимодействовать</div>
+    <div id="monologue"></div>
+    <div id="bars">
+      <div class="bar-wrap">Здоровье <span id="hpVal">100</span><div class="bar-bg"><div id="hpBar" class="bar-fill"></div></div></div>
+      <div class="bar-wrap">Выносливость<div class="bar-bg"><div id="stamBar" class="bar-fill"></div></div></div>
+      <div class="bar-wrap">Фонарик [F] <span id="batVal">100%</span><div class="bar-bg"><div id="batBar" class="bar-fill"></div></div></div>
+      <div class="bar-wrap">Рассудок / Человечность<div class="bar-bg"><div id="sanBar" class="bar-fill"></div></div></div>
+    </div>
+  </div>
+
+  <div id="deathScreen">
+    <h2>ВЫ ПОГИБЛИ</h2>
+    <button id="respawnBtn" class="btn" type="button">ВОЗРОДИТЬСЯ</button>
+  </div>
+
+  <!-- Socket.IO с твоего Node.js сервера -->
+  <script src="/socket.io/socket.io.js"></script>
+  <!-- Three.js с CDN -->
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script>
+  (() => {
+    'use strict';
+
+    // === 1. СОСТОЯНИЕ И СОХРАНЕНИЯ ===
+    const SAVE_KEY = 'skvoter_viktor_save_v2';
+    const QUESTS = [
+      { title: '1. Осмотр убежища', desc: 'Войди в дом Ильи и прочти записку на столе (E).', target: [0, 1.2, -2.5], thought: 'Ха! Отличный дом. Кредиторы меня тут в жизни не найдут.' },
+      { title: '2. Потайной механизм', desc: 'Найди рычаг у книжного шкафа справа и открой скрытый подвал.', target: [5.4, 1.4, -5.2], thought: 'Царапины на полу... этот лесник что-то прячет. Проверим.' },
+      { title: '3. Скрытый подвал', desc: 'Спустись в открытый подвал и забери кулон.', target: [4.2, -2.4, -8.5], thought: 'Кулон дорогой. Если прижмёт — продам. Я всегда выкручусь.' },
+      { title: '4. Дрова за домом', desc: 'Выйди на улицу за дом и наруби дрова у поленницы.', target: [0, 1.0, -17], thought: 'Холодно. Котёл тут не работает — придётся греться по-старому.' },
+      { title: '5. Крик в лесу', desc: 'Проверь источник крика у старых деревьев слева.', target: [-15, 1.2, -12], thought: 'Бродяги или пьяные охотники. Пойду покажу, кто здесь хозяин.' },
+      { title: '6. Возвращение к дому', desc: 'Вернись в дом Ильи. Кто-то двигал вещи внутри.', target: [0, 1.5, 0], thought: 'Сквозняк... да, просто сквозняк. Или голод. Хватит выдумывать.' },
+      { title: '7. Появление Ильи', desc: 'Подойди к леснику Илье у двери подвала.', target: [-2.5, 1.5, -2.5], thought: 'Выстрел! Значит хозяин вернулся... надо врать убедительнее.' },
+      { title: '8. Огненный финал', desc: 'Подожги канистру у входа в дом и беги к дороге!', target: [0, 1.2, 6.5], thought: 'Сжечь всё! И прочь из этого проклятого леса!' }
+    ];
+
+    const state = {
+      started: false,
+      role: 'survivor',
+      name: 'Виктор',
+      room: 'LES1',
+      questStep: 0,
+      completed: {},
+      basementOpen: false,
+      houseBurning: false,
+      ilyaAlive: true,
+      hp: 100,
+      stamina: 100,
+      battery: 100,
+      sanity: 100,
+      flashlight: false,
+      dead: false,
+      zoom: 1,
+      lidarWave: 0,
+      lidarOrigin: new THREE.Vector3(),
+      soundOn: true,
+      inCutscene: false
+    };
+
+    function loadSave() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return false;
+        const d = JSON.parse(raw);
+        if (typeof d.questStep === 'number') state.questStep = d.questStep;
+        if (d.completed && typeof d.completed === 'object') state.completed = d.completed;
+        state.basementOpen = Boolean(d.basementOpen);
+        state.houseBurning = Boolean(d.houseBurning);
+        if (typeof d.sanity === 'number') state.sanity = d.sanity;
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function saveProgress() {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify({
+          questStep: state.questStep,
+          completed: state.completed,
+          basementOpen: state.basementOpen,
+          houseBurning: state.houseBurning,
+          sanity: state.sanity
+        }));
+      } catch {}
+    }
+
+    function resetProgress() {
+      state.questStep = 0;
+      state.completed = {};
+      state.basementOpen = false;
+      state.houseBurning = false;
+      state.ilyaAlive = true;
+      state.hp = 100;
+      state.stamina = 100;
+      state.battery = 100;
+      state.sanity = 100;
+      state.dead = false;
+      saveProgress();
+    }
+
+    // === 2. АУДИО ===
+    let audioCtx = null;
+    function initAudio() {
+      if (audioCtx) return;
+      try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.value = 46;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 110;
+        gain.gain.value = 0.035;
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+      } catch {}
+    }
+    function playBeep(freq = 220, dur = 0.12, vol = 0.08, type = 'triangle') {
+      if (!audioCtx || !state.soundOn) return;
+      try {
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = type;
+        o.frequency.value = freq;
+        g.gain.setValueAtTime(vol, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        o.connect(g);
+        g.connect(audioCtx.destination);
+        o.start();
+        o.stop(audioCtx.currentTime + dur);
+      } catch {}
+    }
+
+    // === 3. THREE.JS СЦЕНА ===
+    const canvas = document.getElementById('gameCanvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x06080d);
+    scene.fog = new THREE.FogExp2(0x070a10, 0.038);
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 120);
+    camera.rotation.order = 'YXZ';
+
+    const hemiLight = new THREE.HemisphereLight(0x3a4b66, 0x0d0b09, 0.45);
+    scene.add(hemiLight);
+
+    const moonLight = new THREE.DirectionalLight(0x7aa2d4, 0.55);
+    moonLight.position.set(18, 28, 12);
+    moonLight.castShadow = true;
+    scene.add(moonLight);
+
+    // Фонарик игрока (F)
+    const flashlight = new THREE.SpotLight(0xfff1c9, 0, 28, Math.PI / 5.2, 0.42, 1.3);
+    flashlight.position.set(0, 0, 0);
+    flashlight.target.position.set(0, 0, -5);
+    camera.add(flashlight);
+    camera.add(flashlight.target);
+    scene.add(camera);
+
+    // Свет огня (при финале)
+    const fireLight = new THREE.PointLight(0xff5500, 0, 24);
+    fireLight.position.set(0, 2.5, 4);
+    scene.add(fireLight);
+
+    // Коллайдеры стен (AABB: minX, maxX, minZ, maxZ)
+    const colliders = [];
+    const lidarPointsPos = [];
+
+    function addWall(x, y, z, w, h, d, color = 0x3b2c20, solid = true) {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+
+      if (solid) {
+        colliders.push({
+          minX: x - w / 2 - 0.35,
+          maxX: x + w / 2 + 0.35,
+          minZ: z - d / 2 - 0.35,
+          maxZ: z + d / 2 + 0.35,
+          mesh
+        });
+      }
+
+      // Собираем точки для LiDAR
+      const count = Math.min(220, Math.max(24, Math.floor((w + d + h) * 8)));
+      for (let i = 0; i < count; i++) {
+        lidarPointsPos.push(
+          x + (Math.random() - 0.5) * w,
+          y + (Math.random() - 0.5) * h,
+          z + (Math.random() - 0.5) * d
+        );
+      }
+      return mesh;
+    }
+
+    // Земля и пол
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(140, 140),
+      new THREE.MeshStandardMaterial({ color: 0x162116, roughness: 1 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    for (let i = 0; i < 4500; i++) {
+      lidarPointsPos.push((Math.random() - 0.5) * 90, 0.05, (Math.random() - 0.5) * 90);
+    }
+
+    // Пол дома лесника Ильи
+    const houseFloor = new THREE.Mesh(
+      new THREE.BoxGeometry(14, 0.2, 14),
+      new THREE.MeshStandardMaterial({ color: 0x453121, roughness: 0.9 })
+    );
+    houseFloor.position.set(0, 0.06, -2);
+    houseFloor.receiveShadow = true;
+    scene.add(houseFloor);
+
+    // Крыша
+    const roof = addWall(0, 5.2, -2, 14.6, 0.4, 14.6, 0x261a12, false);
+
+    // Стены дома (вход спереди, задняя дверь к дровам)
+    addWall(-4.5, 2.5, 5, 5, 5, 0.45, 0x4d3826);
+    addWall(4.5, 2.5, 5, 5, 5, 0.45, 0x4d3826);
+    addWall(-4.5, 2.5, -9, 5, 5, 0.45, 0x4d3826);
+    addWall(4.5, 2.5, -9, 5, 5, 0.45, 0x4d3826);
+    addWall(-7, 2.5, -2, 0.45, 5, 14.4, 0x4d3826);
+    addWall(7, 2.5, -2, 0.45, 5, 14.4, 0x4d3826);
+
+    // Внутренняя перегородка
+    addWall(-2.5, 2.5, -2.5, 5.2, 4.8, 0.3, 0x3b2a1c);
+
+    // Стол с запиской (Квест 1)
+    const desk = addWall(0, 0.55, -2.5, 1.8, 1.1, 1.0, 0x5c3d24);
+    const noteMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.42, 0.55),
+      new THREE.MeshBasicMaterial({ color: 0xfef3c7, side: THREE.DoubleSide })
+    );
+    noteMesh.rotation.x = -Math.PI / 2;
+    noteMesh.position.set(0, 1.12, -2.5);
+    scene.add(noteMesh);
+
+    // Скрытый подвал за выдвижным книжным шкафом
+    const bookcase = addWall(4.4, 1.9, -5.8, 2.8, 3.8, 0.7, 0x2e1f14, true);
+    const bookcaseCol = colliders[colliders.length - 1];
+    const leverMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.25, 0.7, 0.25),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x450a0a })
+    );
+    leverMesh.position.set(6.1, 1.4, -5.5);
+    scene.add(leverMesh);
+
+    // Комната подвала (сзади шкафа)
+    const basementGlow = new THREE.PointLight(0xf59e0b, 0.9, 9);
+    basementGlow.position.set(4.2, 1.4, -8.0);
+    scene.add(basementGlow);
+
+    const pendantMesh = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.25),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xb45309 })
+    );
+    pendantMesh.position.set(4.2, 1.1, -8.2);
+    scene.add(pendantMesh);
+
+    // Поленница за домом
+    const woodpile = addWall(0, 0.7, -17, 2.4, 1.4, 1.2, 0x593d24, false);
+
+    // Кровавое пятно / место крика
+    const screamMarker = new THREE.Mesh(
+      new THREE.CircleGeometry(1.1, 12),
+      new THREE.MeshBasicMaterial({ color: 0x7f1d1d })
+    );
+    screamMarker.rotation.x = -Math.PI / 2;
+    screamMarker.position.set(-15, 0.03, -12);
+    scene.add(screamMarker);
+
+    // Канистра для финала
+    const gasCan = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.65, 0.3),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 })
+    );
+    gasCan.position.set(0, 0.33, 6.5);
+    scene.add(gasCan);
+
+    // Лес вокруг
+    function addTree(tx, tz) {
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.25, 0.36, 4.5, 6),
+        new THREE.MeshStandardMaterial({ color: 0x2d2118 })
+      );
+      trunk.position.set(tx, 2.25, tz);
+      scene.add(trunk);
+
+      const crown = new THREE.Mesh(
+        new THREE.ConeGeometry(1.8, 5.2, 6),
+        new THREE.MeshStandardMaterial({ color: 0x112416 })
+      );
+      crown.position.set(tx, 5.5, tz);
+      scene.add(crown);
+
+      for (let i = 0; i < 20; i++) {
+        lidarPointsPos.push(tx + (Math.random() - 0.5) * 0.8, Math.random() * 6.5, tz + (Math.random() - 0.5) * 0.8);
+      }
+    }
+    const treeSeeds = [
+      [-12, 8], [13, 10], [-16, -2], [15, -4], [-15, -12], [-18, -14],
+      [14, -18], [-8, -22], [6, -24], [19, 1], [-22, 12], [20, 15],
+      [-6, 18], [9, 20], [-20, -24], [18, -26], [-25, -8], [26, -10]
+    ];
+    treeSeeds.forEach(([x, z]) => addTree(x, z));
+
+    // Лесник Илья (NPC)
+    const ilyaGroup = new THREE.Group();
+    const ilyaBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.38, 1.4, 8),
+      new THREE.MeshStandardMaterial({ color: 0x3b4d34 })
+    );
+    ilyaBody.position.y = 0.9;
+    const ilyaHead = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xd6b89c })
+    );
+    ilyaHead.position.y = 1.85;
+    ilyaGroup.add(ilyaBody, ilyaHead);
+    ilyaGroup.position.set(-2.5, 0, -2.5);
+    ilyaGroup.visible = false;
+    scene.add(ilyaGroup);
+
+    // Маркер цели квеста
+    const questBeacon = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.28),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, wireframe: true })
+    );
+    scene.add(questBeacon);
+
+    // === 4. LiDAR ОБЛАКО ДЛЯ СЛЕПОГО ===
+    const lidarGeo = new THREE.BufferGeometry();
+    lidarGeo.setAttribute('position', new THREE.Float32BufferAttribute(lidarPointsPos, 3));
+    const lidarMat = new THREE.PointsMaterial({
+      color: 0x22d3ee,
+      size: 0.14,
+      transparent: true,
+      opacity: 0.95
+    });
+    const lidarCloud = new THREE.Points(lidarGeo, lidarMat);
+    lidarCloud.visible = false;
+    scene.add(lidarCloud);
+
+    // === 5. МОДЕЛИ ДРУГИХ ИГРОКОВ ===
+    const remoteMeshes = new Map();
+    function createRemoteAvatar(role) {
+      const g = new THREE.Group();
+      const color = role === 'blind' ? 0x1e293b : role === 'deaf' ? 0x7f1d1d : 0x3b82f6;
+      const body = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.34, 1.0, 4, 8),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.6 })
+      );
+      body.position.y = 0.95;
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 8, 8),
+        new THREE.MeshStandardMaterial({ color: role === 'survivor' ? 0xe0c4a8 : 0xef4444 })
+      );
+      head.position.y = 1.8;
+      g.add(body, head);
+      scene.add(g);
+      return g;
+    }
+
+    // === 6. КАТ-СЦЕНЫ ===
+    const CUTSCENES = {
+      intro: {
+        lines: [
+          'Виктор продавал воздух под видом элитных квартир и жил на широкую ногу...',
+          'Когда кредиторы забрали всё и пригрозили убить — он сбежал в глухой лес.',
+          'В темноте показался дом лесника Ильи. «Идеальное убежище», — усмехнулся Виктор.'
+        ],
+        camFrom: [0, 3.8, 22],
+        camTo: [0, 2.2, 11],
+        lookAt: [0, 2.0, -2]
+      },
+      basement: {
+        lines: [
+          'Механизм щёлкнул. Тяжёлый книжный шкаф пополз в сторону...',
+          'За ним скрывался потайной проход в подвал Ильи.'
+        ],
+        camFrom: [3.2, 2.4, -2.5],
+        camTo: [4.2, 2.0, -4.8],
+        lookAt: [4.4, 1.4, -8.2]
+      },
+      ilya: {
+        lines: [
+          'В темноте громыхнул выстрел.',
+          'На пороге стоял лесник Илья с ружьём. «Кто ты такой, и что ты сделал с моим домом?!»'
+        ],
+        camFrom: [1.5, 2.0, 1.5],
+        camTo: [-1.2, 1.9, -0.5],
+        lookAt: [-2.5, 1.6, -2.5]
+      },
+      finale: {
+        lines: [
+          'Пламя охватило дом лесника Ильи. Спичка полетела на разлитый бензин.',
+          'Виктор бежит прочь к дороге, уже почти не похожий на человека... Конец 1 главы.'
+        ],
+        camFrom: [2.5, 2.4, 10],
+        camTo: [0, 4.2, 18],
+        lookAt: [0, 2.2, -1]
+      }
+    };
+
+    let activeCutscene = null;
+    let cutsceneTimer = 0;
+    const cineTextEl = document.getElementById('cutsceneText');
+    const skipBtn = document.getElementById('skipCutsceneBtn');
+
+    function startCutscene(id) {
+      const c = CUTSCENES[id];
+      if (!c) return;
+      activeCutscene = c;
+      cutsceneTimer = 0;
+      state.inCutscene = true;
+      document.body.classList.add('in-cutscene');
+      cineTextEl.style.display = 'block';
+      skipBtn.style.display = 'block';
+      document.exitPointerLock?.();
+    }
+
+    function endCutscene() {
+      activeCutscene = null;
+      state.inCutscene = false;
+      document.body.classList.remove('in-cutscene');
+      cineTextEl.style.display = 'none';
+      skipBtn.style.display = 'none';
+    }
+    skipBtn.addEventListener('click', endCutscene);
+
+    // === 7. МОНОЛОГ И HUD ===
+    const monologueEl = document.getElementById('monologue');
+    let monoTimeout = null;
+    function showThought(text, ms = 4200) {
+      monologueEl.textContent = `«${text}»`;
+      monologueEl.style.opacity = '1';
+      clearTimeout(monoTimeout);
+      monoTimeout = setTimeout(() => { monologueEl.style.opacity = '0'; }, ms);
+    }
+
+    function updateQuestUI() {
+      const q = QUESTS[Math.min(state.questStep, QUESTS.length - 1)];
+      document.getElementById('questTitle').textContent = state.questStep >= QUESTS.length
+        ? 'ГЛАВА 1 ЗАВЕРШЕНА'
+        : q.title;
+      document.getElementById('questDesc').textContent = state.questStep >= QUESTS.length
+        ? 'Ты сжёг дом Ильи и сбежал в ночь.'
+        : q.desc;
+      if (q && q.target) {
+        questBeacon.position.set(q.target[0], q.target[1] + 0.6, q.target[2]);
+        questBeacon.visible = state.role === 'survivor' && state.questStep < QUESTS.length;
+      }
+      if (state.questStep >= 6) ilyaGroup.visible = true;
+    }
+
+    function advanceQuest(step, cutsceneId = null) {
+      if (step <= state.questStep) return; // анти-регресс!
+      state.questStep = step;
+      state.completed[step - 1] = true;
+      state.sanity = Math.max(0, state.sanity - 12);
+      if (step >= 2) state.basementOpen = true;
+      if (step >= 8) state.houseBurning = true;
+
+      saveProgress();
+      updateQuestUI();
+      const q = QUESTS[step];
+      if (q) showThought(q.thought);
+      playBeep(440, 0.2, 0.08);
+
+      if (socket) {
+        socket.emit('worldUpdate', {
+          questStep: state.questStep,
+          basementOpen: state.basementOpen,
+          houseBurning: state.houseBurning
+        });
+        if (cutsceneId) socket.emit('triggerCutscene', { id: cutsceneId });
+      } else if (cutsceneId) {
+        startCutscene(cutsceneId);
+      }
+    }
+
+    // === 8. МУЛЬТИПЛЕЕР (SOCKET.IO) ===
+    let socket = null;
+    let myId = null;
+    let remotePlayers = {};
+
+    function connectSocket() {
+      if (typeof io === 'undefined') {
+        document.getElementById('netStatus').textContent = 'Офлайн (без сервера)';
+        return;
+      }
+      socket = io();
+
+      socket.on('connect', () => {
+        document.getElementById('netStatus').textContent = 'Онлайн ✓';
+        socket.emit('joinRoom', {
+          room: state.room,
+          name: state.name,
+          role: state.role
+        });
+      });
+
+      socket.on('disconnect', () => {
+        document.getElementById('netStatus').textContent = 'Переподключение...';
+      });
+
+      socket.on('roomJoined', (data) => {
+        myId = data.id;
+        remotePlayers = data.players || {};
+        if (data.world) applyWorldState(data.world);
+      });
+
+      socket.on('worldState', applyWorldState);
+
+      socket.on('snapshot', (snap) => {
+        remotePlayers = snap.players || {};
+        if (snap.world) applyWorldState(snap.world);
+        syncRemoteAvatars();
+      });
+
+      socket.on('playerLeft', ({ id }) => {
+        if (remoteMeshes.has(id)) {
+          scene.remove(remoteMeshes.get(id));
+          remoteMeshes.delete(id);
+        }
+      });
+
+      socket.on('cutscene', ({ id }) => {
+        startCutscene(id);
+      });
+
+      socket.on('hit', ({ targetId, hp, dead }) => {
+        if (targetId === myId) {
+          state.hp = hp;
+          state.dead = dead;
+          flashDamage();
+          if (dead) document.getElementById('deathScreen').style.display = 'flex';
+        }
+      });
+
+      socket.on('lidarPulse', ({ x, y, z }) => {
+        state.lidarOrigin.set(x, y, z);
+        state.lidarWave = 0.01;
+        playBeep(180, 0.35, 0.06, 'sine');
+      });
+    }
+
+    function applyWorldState(w) {
+      if (typeof w.questStep === 'number' && w.questStep > state.questStep) {
+        state.questStep = w.questStep;
+        saveProgress();
+        updateQuestUI();
+      }
+      if (w.basementOpen) state.basementOpen = true;
+      if (w.houseBurning) state.houseBurning = true;
+    }
+
+    function syncRemoteAvatars() {
+      const seen = new Set();
+      for (const [id, p] of Object.entries(remotePlayers)) {
+        if (id === myId) continue;
+        seen.add(id);
+        let m = remoteMeshes.get(id);
+        if (!m) {
+          m = createRemoteAvatar(p.role);
+          remoteMeshes.set(id, m);
+        }
+        m.position.set(p.x, 0, p.z);
+        m.rotation.y = p.rotY || 0;
+        // Слепой видит других игроков только если они двигаются/шумят!
+        if (state.role === 'blind') {
+          m.visible = Boolean(p.moving || p.noise > 0.2);
+        } else {
+          m.visible = true;
+        }
+      }
+      for (const [id, m] of remoteMeshes.entries()) {
+        if (!seen.has(id)) {
+          scene.remove(m);
+          remoteMeshes.delete(id);
+        }
+      }
+    }
+
+    function flashDamage() {
+      const el = document.getElementById('damageFlash');
+      el.style.opacity = '1';
+      setTimeout(() => { el.style.opacity = '0'; }, 240);
+      playBeep(95, 0.25, 0.14, 'sawtooth');
+    }
+
+    // === 9. УПРАВЛЕНИЕ ===
+    const player = { x: 0, y: 1.7, z: 14, yaw: 0, pitch: 0 };
+    const keys = {};
+
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (!state.started) return;
+
+      if (e.code === 'Enter' && state.inCutscene) {
+        endCutscene();
+        return;
+      }
+      if (e.code === 'KeyF') {
+        if (state.role === 'survivor') {
+          state.flashlight = !state.flashlight;
+          playBeep(state.flashlight ? 680 : 420, 0.06, 0.05);
+        }
+      }
+      if (e.code === 'KeyM') {
+        state.soundOn = !state.soundOn;
+      }
+      if (e.code === 'KeyE') {
+        tryInteract();
+      }
+      if (e.code === 'Space' && state.role === 'blind') {
+        state.lidarOrigin.set(player.x, player.y, player.z);
+        state.lidarWave = 0.01;
+        playBeep(210, 0.4, 0.09, 'sine');
+        if (socket) socket.emit('lidarPulse');
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    canvas.addEventListener('click', () => {
+      if (!state.started || state.inCutscene || state.dead) return;
+      if (document.pointerLockElement !== canvas) {
+        canvas.requestPointerLock?.();
+      } else if (state.role === 'blind' || state.role === 'deaf') {
+        monsterAttack();
+      }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== canvas || state.inCutscene || state.dead) return;
+      const sens = state.role === 'deaf' ? 0.0022 / Math.sqrt(state.zoom) : 0.0022;
+      player.yaw -= e.movementX * sens;
+      player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - e.movementY * sens));
+    });
+
+    // Плавный зум ×20 только для Глухого монстра
+    window.addEventListener('wheel', (e) => {
+      if (!state.started || state.role !== 'deaf') return;
+      e.preventDefault();
+      state.zoom = Math.max(1, Math.min(20, state.zoom + (e.deltaY < 0 ? 1.5 : -1.5)));
+      camera.fov = 72 / state.zoom;
+      camera.updateProjectionMatrix();
+      document.getElementById('zoomBadge').textContent = `ЗУМ: ${state.zoom.toFixed(1)}×`;
+    }, { passive: false });
+
+    function monsterAttack() {
+      playBeep(120, 0.16, 0.12, 'sawtooth');
+      if (!socket) return;
+      for (const [id, p] of Object.entries(remotePlayers)) {
+        if (id === myId || p.role !== 'survivor' || p.dead) continue;
+        const d = Math.hypot(player.x - p.x, player.z - p.z);
+        if (d <= 4.0) {
+          socket.emit('attack', { targetId: id });
+          break;
+        }
+      }
+    }
+
+    function tryInteract() {
+      if (state.role !== 'survivor' || state.inCutscene || state.dead) return;
+      const q = QUESTS[state.questStep];
+      if (!q || !q.target) return;
+      const dist = Math.hypot(player.x - q.target[0], player.z - q.target[2]);
+      if (dist <= 3.1) {
+        if (state.questStep === 0) advanceQuest(1);
+        else if (state.questStep === 1) advanceQuest(2, 'basement');
+        else if (state.questStep === 2) { pendantMesh.visible = false; advanceQuest(3); }
+        else if (state.questStep === 3) advanceQuest(4);
+        else if (state.questStep === 4) advanceQuest(5);
+        else if (state.questStep === 5) advanceQuest(6, 'ilya');
+        else if (state.questStep === 6) advanceQuest(7);
+        else if (state.questStep === 7) advanceQuest(8, 'finale');
+      }
+    }
+
+    function resolveCollisions(nx, nz) {
+      let x = nx, z = nz;
+      for (const c of colliders) {
+        if (!c.mesh.visible) continue;
+        if (x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ) {
+          const dl = Math.abs(x - c.minX);
+          const dr = Math.abs(c.maxX - x);
+          const dt = Math.abs(z - c.minZ);
+          const db = Math.abs(c.maxZ - z);
+          const m = Math.min(dl, dr, dt, db);
+          if (m === dl) x = c.minX;
+          else if (m === dr) x = c.maxX;
+          else if (m === dt) z = c.minZ;
+          else z = c.maxZ;
+        }
+      }
+      return { x: Math.max(-42, Math.min(42, x)), z: Math.max(-42, Math.min(42, z)) };
+    }
+
+    // === 10. СТАРТ И МЕНЮ ===
+    function launchGame(isNew) {
+      state.name = document.getElementById('nameInput').value.trim() || 'Виктор';
+      state.room = (document.getElementById('roomInput').value.trim() || 'LES1').toUpperCase();
+      state.role = document.getElementById('roleSelect').value;
+
+      if (isNew) resetProgress();
+      else loadSave();
+
+      state.started = true;
+      document.getElementById('menuOverlay').style.display = 'none';
+      document.getElementById('hud').style.display = 'block';
+      document.getElementById('roomLabel').textContent = `Комната: ${state.room}`;
+      document.getElementById('roleLabel').textContent =
+        state.role === 'blind' ? 'Роль: Слепой (LiDAR)'
+        : state.role === 'deaf' ? 'Роль: Глухой (Зум ×20)'
+        : 'Роль: Виктор';
+
+      if (state.role === 'blind') {
+        lidarCloud.visible = true;
+        scene.background = new THREE.Color(0x000000);
+        scene.fog = new THREE.FogExp2(0x000000, 0.08);
+        hemiLight.intensity = 0;
+        moonLight.intensity = 0;
+      } else if (state.role === 'deaf') {
+        document.getElementById('zoomBadge').style.display = 'block';
+      }
+
+      initAudio();
+      updateQuestUI();
+      connectSocket();
+      if (state.role === 'survivor' && state.questStep === 0) {
+        startCutscene('intro');
+      }
+    }
+
+    document.getElementById('continueBtn').addEventListener('click', () => launchGame(false));
+    document.getElementById('newGameBtn').addEventListener('click', () => launchGame(true));
+    document.getElementById('respawnBtn').addEventListener('click', () => {
+      state.hp = 100;
+      state.dead = false;
+      player.x = 0;
+      player.z = 14;
+      document.getElementById('deathScreen').style.display = 'none';
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // === 11. ГЛАВНЫЙ ЦИКЛ ===
+    let lastTime = performance.now();
+    let netTimer = 0;
+    let bobPhase = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      // Анимация скрытого книжного шкафа
+      const targetBookX = state.basementOpen ? 1.85 : 4.4;
+      bookcase.position.x += (targetBookX - bookcase.position.x) * Math.min(1, dt * 2.5);
+      bookcaseCol.minX = bookcase.position.x - 1.4 - 0.35;
+      bookcaseCol.maxX = bookcase.position.x + 1.4 + 0.35;
+
+      // Пожар в финале
+      if (state.houseBurning) {
+        fireLight.intensity = 4.5 + Math.sin(now * 0.02) * 1.8;
+      }
+
+      // Маркер цели
+      questBeacon.rotation.y += dt * 1.8;
+
+      // Кат-сцена
+      if (state.inCutscene && activeCutscene) {
+        cutsceneTimer += dt;
+        const total = activeCutscene.lines.length * 3.4;
+        const t = Math.min(1, cutsceneTimer / total);
+        camera.position.set(
+          activeCutscene.camFrom[0] + (activeCutscene.camTo[0] - activeCutscene.camFrom[0]) * t,
+          activeCutscene.camFrom[1] + (activeCutscene.camTo[1] - activeCutscene.camFrom[1]) * t,
+          activeCutscene.camFrom[2] + (activeCutscene.camTo[2] - activeCutscene.camFrom[2]) * t
+        );
+        camera.lookAt(...activeCutscene.lookAt);
+        const lineIdx = Math.min(activeCutscene.lines.length - 1, Math.floor(cutsceneTimer / 3.4));
+        cineTextEl.textContent = activeCutscene.lines[lineIdx];
+        if (cutsceneTimer >= total) endCutscene();
+        renderer.render(scene, camera);
+        return;
+      }
+
+      if (state.started && !state.dead) {
+        let mx = 0, mz = 0;
+        if (keys['KeyW'] || keys['ArrowUp']) mz += 1;
+        if (keys['KeyS'] || keys['ArrowDown']) mz -= 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+
+        const moving = mx !== 0 || mz !== 0;
+        const sprinting = moving && (keys['ShiftLeft'] || keys['ShiftRight']) && state.stamina > 5;
+        if (sprinting) state.stamina = Math.max(0, state.stamina - 22 * dt);
+        else state.stamina = Math.min(100, state.stamina + 14 * dt);
+
+        const baseSpeed = state.role === 'survivor' ? 4.4 : 4.9;
+        const speed = sprinting ? baseSpeed * 1.55 : baseSpeed;
+
+        if (moving) {
+          const len = Math.hypot(mx, mz);
+          mx /= len; mz /= len;
+          const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
+          const dx = (-sin * mz + cos * mx) * speed * dt;
+          const dz = (-cos * mz - sin * mx) * speed * dt;
+          const res = resolveCollisions(player.x + dx, player.z + dz);
+          player.x = res.x;
+          player.z = res.z;
+          bobPhase += dt * (sprinting ? 13 : 8);
+        }
+
+        // Фонарик с медленной подзарядкой батареи
+        if (state.flashlight && state.battery > 0 && state.role === 'survivor') {
+          state.battery = Math.max(0, state.battery - 3.6 * dt);
+          if (state.battery === 0) state.flashlight = false;
+          const flicker = state.battery < 20 && Math.random() < 0.25 ? 0.35 : 1;
+          flashlight.intensity = 2.6 * flicker;
+        } else {
+          flashlight.intensity = 0;
+          state.battery = Math.min(100, state.battery + 1.9 * dt);
+        }
+
+        // Покачивание камеры
+        const bobY = moving ? Math.sin(bobPhase) * 0.055 : Math.sin(now * 0.002) * 0.015;
+        camera.position.set(player.x, player.y + bobY, player.z);
+        camera.rotation.set(player.pitch, player.yaw, 0);
+
+        // LiDAR волна для Слепого
+        if (state.role === 'blind') {
+          if (state.lidarWave > 0) {
+            state.lidarWave += dt * 16;
+            lidarMat.opacity = Math.max(0.12, 1 - state.lidarWave / 26);
+            if (state.lidarWave > 28) state.lidarWave = 0;
+          } else {
+            lidarMat.opacity = 0.09;
+          }
+        }
+
+        // Подсказка [E]
+        const q = QUESTS[state.questStep];
+        const canInteract = state.role === 'survivor' && q && q.target &&
+          Math.hypot(player.x - q.target[0], player.z - q.target[2]) <= 3.1;
+        document.getElementById('interactPrompt').style.display = canInteract ? 'block' : 'none';
+
+        // Обновление полосок
+        document.getElementById('hpVal').textContent = Math.round(state.hp);
+        document.getElementById('hpBar').style.width = `${state.hp}%`;
+        document.getElementById('stamBar').style.width = `${state.stamina}%`;
+        document.getElementById('batVal').textContent = `${Math.round(state.battery)}%`;
+        document.getElementById('batBar').style.width = `${state.battery}%`;
+        document.getElementById('sanBar').style.width = `${state.sanity}%`;
+
+        // Отправка позиции на сервер 15 раз/сек
+        netTimer += dt;
+        if (socket && netTimer >= 0.066) {
+          netTimer = 0;
+          socket.emit('playerState', {
+            x: player.x,
+            y: player.y,
+            z: player.z,
+            rotY: player.yaw,
+            sanity: state.sanity,
+            hp: state.hp,
+            noise: sprinting ? 1 : moving ? 0.5 : 0,
+            flashlight: state.flashlight,
+            moving,
+            dead: state.dead
+          });
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+  })();
+  </script>
+</body>
+</html>
